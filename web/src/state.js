@@ -26,7 +26,7 @@ const request = async (method, path, params, opts = {}) => {
 
   const r = await fetch(u, fetchOpts);
   const j = await r.json();
-  // The body rides along: some replies, like a failed agent job, carry detail beyond the message.
+  // The body rides along: error replies can carry detail beyond the message.
   if (j.error) throw Object.assign(new Error(j.error), { body: j });
   return j;
 };
@@ -95,7 +95,6 @@ export const S = {
   lineNumbers: true, // line numbers gutter (default ON)
   mdPreview: true,   // Markdown tabs open rendered (default ON)
   settings: null,    // loaded from /api/settings
-  agentTargets: [],  // [{ id, path, l1, l2 }, ...] ranges of open compose/edit sessions
 };
 
 export const doc_ = () => (S.active >= 0 ? S.tabs[S.active] : null);

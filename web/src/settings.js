@@ -247,33 +247,6 @@ const BUILTIN_SCHEMA = [
     default: true
   },
   {
-    key: "agent.harness",
-    title: "Coding Harness",
-    description: "Coding agent harness invoked for code edits (e.g. claude, gemini, cursor-agent, agy, opencode, codex, aider, goose).",
-    category: "Agent / AI",
-    type: "string",
-    default: ""
-  },
-  {
-    key: "agent.timeoutSeconds",
-    title: "Agent Timeout (Seconds)",
-    description: "Controls the maximum execution time in seconds for agent edits before canceling.",
-    category: "Agent / AI",
-    type: "number",
-    default: 120.0,
-    min: 10.0,
-    max: 600.0,
-    step: 10.0
-  },
-  {
-    key: "agent.autoAcceptEdits",
-    title: "Auto Accept Agent Edits",
-    description: "Controls whether agent-generated code diffs are accepted without manual confirmation.",
-    category: "Agent / AI",
-    type: "boolean",
-    default: false
-  },
-  {
     key: "server.basePath",
     title: "Base Path",
     description: "Base URL path prefix for the px0 server and web interface (e.g. /rev-123/).",
@@ -306,7 +279,6 @@ const COMMONLY_USED_KEYS = new Set([
   'explorer.autoReveal',
   'search.smartCase',
   'lsp.hover.enabled',
-  'agent.harness',
 ]);
 
 export async function loadSettings() {
@@ -640,7 +612,6 @@ function renderSettingsList() {
       if (key === 'editor.fontSize') numberPresets = [12, 13, 13.5, 14, 16, 18];
       else if (key === 'editor.lineHeight') numberPresets = [18, 20, 21, 24, 28];
       else if (key === 'search.maxResults') numberPresets = [200, 500, 1000, 5000];
-      else if (key === 'agent.timeoutSeconds') numberPresets = [60, 120, 180, 300];
 
       const presetPills = numberPresets.length ? `
         <span class="settings-apt-label">Presets:</span>
@@ -663,22 +634,6 @@ function renderSettingsList() {
     } else {
       const isSecret = item.secret || item.Secret;
       controlHtml = `<input type="${isSecret ? 'password' : 'text'}" class="settings-input" data-key="${esc(key)}" value="${esc(String(val || ''))}"${isSecret ? ' autocomplete="off"' : ''}>`;
-      let stringPresets = [];
-      if (key === 'agent.harness') {
-        stringPresets = ['claude', 'gemini', 'cursor-agent', 'agy', 'aider'];
-      }
-      const presetPills = stringPresets.length ? `
-        <div class="settings-apt-bar">
-          <span class="settings-apt-label">Suggestions:</span>
-          <div class="settings-apt-pills">
-            ${stringPresets.map(s => {
-              const isSel = String(val) === s;
-              return `<button type="button" class="settings-pill-tag${isSel ? ' active' : ''}" data-set-key="${esc(key)}" data-set-val="${esc(s)}">${esc(s)}</button>`;
-            }).join('')}
-          </div>
-        </div>` : '';
-
-      aptValuesHtml = presetPills;
     }
 
     const resetBtn = modified

@@ -17,7 +17,6 @@ import { initShortcuts } from './shortcuts.js';
 import { initTheme } from './theme.js';
 import { initMarkdown } from './markdown.js';
 import { initDiff } from './diff.js';
-import { initAgent, applyAgentMeta, loadAgentAsync } from './agent.js';
 import { initMetrics, initStatusFit, updateMetricsDisplay, updateStatus } from './status.js';
 import { initSettings } from './settings.js';
 import { initVim } from './vim.js';
@@ -45,7 +44,7 @@ initPalette();
 initShortcuts();
 initMarkdown();
 initDiff();
-initAgent();
+
 initMetrics();
 initStatusFit();
 initSettings();
@@ -80,7 +79,7 @@ initLineComment();
   S.meta = await api('/api/meta');
   if (S.meta.metrics) updateMetricsDisplay(S.meta.metrics);
   updateSidebarToggleState();
-  applyAgentMeta();
+
   initPR();
   document.title = S.meta.name + ' - px0';
   $('#root-name').textContent = S.meta.name;
@@ -167,6 +166,5 @@ initLineComment();
     }, 150);
   }
 
-  // Load harnesses and models asynchronously after the browser is loaded.
-  loadAgentAsync();
+
 })();

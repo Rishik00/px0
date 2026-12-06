@@ -119,11 +119,10 @@ function renderDiff(d) {
     frag.append(d.diffMode === 'unified' ? unifiedTable(hunk) : splitTable(hunk));
   }
   diffContent.append(frag);
-  syncDiffAgentTargets();
   if (prSyncHandler) prSyncHandler();
 }
 
-/* One-way registration for pr.js, mirroring agent.js's hook into selbar.js:
+/* One-way registration for PR review comments:
    diff.js never imports pr.js, it just calls this after every repaint when a
    PR review session has set it. */
 let prSyncHandler = null;
@@ -150,19 +149,6 @@ function currentDiffLine() {
   return null;
 }
 
-export function syncDiffAgentTargets() {
-  if (!diffview || diffview.hidden) return;
-  const d = doc_();
-  if (!d) return;
-  const ranges = (S.agentTargets || []).filter(t => t.path === d.path);
-  for (const el of diffview.querySelectorAll('[data-l]')) {
-    const l = +el.dataset.l;
-    const inAgent = ranges.some(r => l >= r.l1 && l <= r.l2);
-    const isAnchor = ranges.some(r => l === r.l1);
-    el.classList.toggle('agent-sel', inAgent);
-    el.classList.toggle('agent-anchor', isAnchor);
-  }
-}
 
 function hunkHeader(hunk) {
   const el = document.createElement('div');
@@ -280,12 +266,14 @@ function lineCell(n) {
   if (n !== '' && n !== undefined) {
     el.classList.add('diff-ln-nav');
     el.title = 'Open in file view at line ' + n;
-    const btn = document.createElement('span');
-    btn.className = 'line-btn';
-    btn.setAttribute('role', 'button');
-    btn.title = S.meta?.pr ? 'Add review comment' : 'Edit inline';
-    btn.textContent = '✎';
-    el.append(btn);
+    if (S.meta?.pr) {
+      const btn = document.createElement('span');
+      btn.className = 'line-btn';
+      btn.setAttribute('role', 'button');
+      btn.title = 'Add review comment';
+      btn.textContent = '✎';
+      el.append(btn);
+    }
   }
   el.append(document.createTextNode(n === '' || n === undefined ? '' : String(n)));
   return el;

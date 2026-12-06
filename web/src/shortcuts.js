@@ -20,7 +20,6 @@ import { toggleDiff } from './diff.js';
 import { openSettings, closeSettings, isSettingsOpen } from './settings.js';
 import { handleVimKeyDown, isVimEnabled, getVimMode, showVimHelp, closeVimHelp } from './vim.js';
 import { handleImageKey } from './imageview.js';
-import { submitBatch } from './agent.js';
 import { reindexWorkspace } from './panels.js';
 
 /* Each entry lists alternative combos, written as for keyLabel in state.js so
@@ -42,7 +41,6 @@ export const SHORTCUTS = [
   [['Alt+1…9'], 'Select tab'], [['Double click'], 'Highlight all occurrences'],
   [['Mod+A'], 'Select whole file'],
   [['Alt+C', 'Alt+A'], 'Copy selection ref / with context'], [['Alt+U'], 'Find usages of selection'],
-  [['Alt+E'], 'Edit selection inline'],
   [['Right click'], 'Selection actions at the pointer'],
   [['Mod+Home|Mod+Up', 'Mod+End|Mod+Down'], 'Top / bottom of file'],
   [['Home|Mod+Left', 'End|Mod+Right'], 'Start / end of line'],
@@ -177,15 +175,6 @@ export function initShortcuts() {
       e.preventDefault();
       togglePreview();
       return;
-    }
-
-    if (mod && !e.shiftKey && !e.altKey && e.key === 'Enter') {
-      const b = $('#agentbox');
-      if (b && !b.hidden) {
-        e.preventDefault();
-        submitBatch();
-        return;
-      }
     }
 
     if (inField(document.activeElement)) return;

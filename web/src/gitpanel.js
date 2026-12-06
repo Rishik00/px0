@@ -48,15 +48,9 @@ export function initGitPanel() {
   $('#git-commit')?.addEventListener('click', doCommit);
   $('#git-push')?.addEventListener('click', doPush);
   $('#git-pull')?.addEventListener('click', doPull);
-  $('#git-generate-msg')?.addEventListener('click', doCommitWithAI);
-  $('#git-settings-nudge')?.addEventListener('click', () => openSettings('ui', 'Git & Diff'));
   $('#git-token-nudge')?.addEventListener('click', () => {
     showToast('!', 'No GitHub token found: set GITHUB_TOKEN, set GH_TOKEN, or run `gh auth login` -- or add one below.', 5000);
     openSettings('ui', 'GitHub', 'github.token');
-  });
-  $('#git-instructions-link')?.addEventListener('click', e => {
-    e.preventDefault();
-    openSettings('ui', 'Git & Diff', 'git.commitMessageInstruction');
   });
   $('#git-see-all-commits')?.addEventListener('click', handleSeeAllCommits);
 
@@ -218,105 +212,6 @@ async function doPull() {
   } finally {
     if (btn) btn.disabled = false;
   }
-}
-
-// Dispatches Stage + Commit with AI:
-// 1. Stages all changes
-// 2. Dispatches the selected coding harness to write a commit message
-//    (honoring git.commitMessageInstruction setting)
-// 3. Automatically commits with the generated message
-async function doCommitWithAI() {
-  const btn = $('#git-generate-msg');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Staging...';
-  }
-
-  // Stage all changes
-  try {
-    await apiPostJson('/api/git/stage', { path: '.' });
-  } catch (e) {
-    resetGenerateBtn(btn);
-    showToast('!', e.message || 'Could not stage changes');
-    return;
-  }
-
-  if (btn) {
-    btn.textContent = 'Writing message...';
-  }
-  let job;
-  try {
-    job = await apiPostJson('/api/git/commit-message', {});
-  } catch (e) {
-    resetGenerateBtn(btn);
-    showToast('!', e.message || 'Could not start generation');
-    return;
-  }
-  pollCommitMessage(job.id, btn);
-}
-
-function resetGenerateBtn(btn) {
-  if (!btn) return;
-  btn.disabled = false;
-  btn.textContent = 'Stage all + Commit with AI';
-}
-
-function pollCommitMessage(id, btn) {
-  const poll = async () => {
-    let j;
-    try {
-      j = await api('/api/agent/job?id=' + id);
-    } catch (e) {
-      resetGenerateBtn(btn);
-      showToast('!', e.message || 'Generation failed');
-      return;
-    }
-    if (j.running) {
-      const sec = Math.round((j.ms || 0) / 1000);
-      if (btn) btn.textContent = 'Writing message... (' + sec + 's)';
-      setTimeout(poll, 600);
-      return;
-    }
-    if (j.error) {
-      resetGenerateBtn(btn);
-      showToast('!', (j.harness || 'agent') + ': ' + j.error);
-      return;
-    }
-    const text = cleanCommitMessage(j.stdout || j.log || '');
-    if (!text) {
-      resetGenerateBtn(btn);
-      showToast('!', 'Harness returned an empty message');
-      return;
-    }
-    const ta = $('#git-commit-msg');
-    if (ta) ta.value = text;
-    await commitWithMessage(text, btn);
-  };
-  setTimeout(poll, 400);
-}
-
-async function commitWithMessage(message, btn) {
-  if (btn) btn.textContent = 'Committing...';
-  try {
-    await apiPostJson('/api/git/commit', { message });
-    const ta = $('#git-commit-msg');
-    if (ta) ta.value = '';
-    showToast('✓', 'Committed with AI');
-    await fetchRecentCommits();
-  } catch (e) {
-    showToast('!', e.message || 'Commit failed');
-  } finally {
-    resetGenerateBtn(btn);
-  }
-}
-
-// Harnesses sometimes wrap output in a markdown code fence despite being
-// asked not to; strip that and surrounding whitespace before using it.
-function cleanCommitMessage(text) {
-  let t = text.trim();
-  const fence = t.match(/^```[a-z]*\n([\s\S]*?)\n```$/);
-  if (fence) t = fence[1].trim();
-  return t;
 }
 
 export async function fetchRecentCommits() {

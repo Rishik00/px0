@@ -75,7 +75,7 @@ export async function showHover(at, x, y) {
     (j.doc ? '<div class="doc">' + esc(j.doc) + '</div>' : '') +
     '<div class="actions">' +
       '<button id="hc-copy-ref" title="Copy file and line reference">Copy Ref</button>' +
-      '<button id="hc-copy-ai" title="Copy snippet with file path and line numbers">Copy with Context</button>' +
+      '<button id="hc-copy-context" title="Copy snippet with file path and line numbers">Copy with Context</button>' +
       '<button id="hc-find-refs" title="Find all usages across codebase">Usages</button>' +
       '<button id="hc-calls" title="' + withKeys('Trace callers and callees ({Alt+Shift+H})') + '">Calls</button>' +
     '</div>' +
@@ -84,14 +84,14 @@ export async function showHover(at, x, y) {
     '<span>' + withKeys('{Shift+F12} references') + '</span></div>';
 
   const btnRef = hovercard.querySelector('#hc-copy-ref');
-  const btnAi = hovercard.querySelector('#hc-copy-ai');
+  const btnContext = hovercard.querySelector('#hc-copy-context');
   const btnRefs = hovercard.querySelector('#hc-find-refs');
 
   if (btnRef) btnRef.onclick = (e) => {
     e.stopPropagation();
     copyToClipboard(refPath, 'Copied');
   };
-  if (btnAi) btnAi.onclick = (e) => {
+  if (btnContext) btnContext.onclick = (e) => {
     e.stopPropagation();
     const lineText = d.lines[at.line - 1] || at.word || '';
     const ext = d.path.split('.').pop() || '';

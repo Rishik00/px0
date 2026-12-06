@@ -10,7 +10,6 @@ import { $, S, doc_, esc, api, apiPostJson, keyLabel, withKeys } from './state.j
 import { showToast } from './ui.js';
 import { setReviewHandler, SEL_MENU_ITEMS } from './selbar.js';
 import { diffview, setPRSyncHandler } from './diff.js';
-import { reloadWorkspace } from './agent.js';
 import { openFile } from './tabs.js';
 import { layout, render } from './renderer.js';
 import { openSettings } from './settings.js';
@@ -114,11 +113,6 @@ function renderBar() {
     dw.hidden = !meta.diffBaseWarning;
     if (meta.diffBaseWarning) dw.title = meta.diffBaseWarning;
   }
-  const batchBtn = $('#pr-batch-apply');
-  if (batchBtn) {
-    const hasApplicable = comments.some(c => c.path && c.line && c.body?.trim());
-    batchBtn.hidden = !hasApplicable;
-  }
   const reqBtn = $('#pr-submit-request-changes');
   const appBtn = $('#pr-submit-approve');
   if (reqBtn) reqBtn.hidden = !meta.writeAccess;
@@ -130,7 +124,6 @@ function renderBar() {
 }
 
 function wireBarButtons() {
-  $('#pr-batch-apply')?.addEventListener('click', batchApplyComments);
   $('#pr-submit-comment')?.addEventListener('click', () => submitReview('COMMENT'));
   $('#pr-submit-request-changes')?.addEventListener('click', () => submitReview('REQUEST_CHANGES'));
   $('#pr-submit-approve')?.addEventListener('click', () => submitReview('APPROVE'));
@@ -160,77 +153,6 @@ async function sendNewIssueComment() {
   } finally {
     if (btn) btn.disabled = false;
   }
-}
-
-// Only the label swaps text; the icon markup (SVG + .footer-btn-label span,
-// see index.html) stays put so the button never reverts to a plain-text look.
-function setBatchBtnLabel(btn, text) {
-  const label = btn?.querySelector('.footer-btn-label');
-  if (label) label.textContent = text; else if (btn) btn.textContent = text;
-}
-
-async function batchApplyComments() {
-  const applicable = comments.filter(c => c.path && c.line && c.body?.trim());
-  if (!applicable.length) {
-    showToast('!', 'No draft comments with line locations to apply');
-    return;
-  }
-  const btn = $('#pr-batch-apply');
-  if (btn) {
-    btn.disabled = true;
-    setBatchBtnLabel(btn, 'Applying...');
-  }
-  const edits = applicable.map(c => ({
-    path: c.path,
-    l1: c.line,
-    l2: c.line,
-    instruction: c.body.trim(),
-  }));
-  try {
-    const job = await apiPostJson('/api/agent/batch', { edits });
-    showToast('AI', `Batch applying ${edits.length} comments with ${job.harness || 'agent'}...`);
-    pollPRBatch(job.id, applicable.length);
-  } catch (e) {
-    if (btn) {
-      btn.disabled = false;
-      setBatchBtnLabel(btn, 'Batch Apply');
-    }
-    showToast('!', e.message || 'Could not dispatch batch edit');
-  }
-}
-
-async function pollPRBatch(id, count) {
-  const btn = $('#pr-batch-apply');
-  const poll = async () => {
-    try {
-      const j = await api('/api/agent/job?id=' + id);
-      if (j.running) {
-        const sec = Math.round((j.ms || 0) / 1000);
-        if (btn) setBatchBtnLabel(btn, `Applying... (${sec}s)`);
-        setTimeout(poll, 600);
-        return;
-      }
-      if (btn) {
-        btn.disabled = false;
-        setBatchBtnLabel(btn, 'Batch Apply');
-      }
-      if (j.error) {
-        showToast('!', `Agent error: ${j.error}`);
-        if (j.changed?.length) await reloadWorkspace(null);
-        return;
-      }
-      showToast('✓', `Batch applied ${count} comments!`);
-      await reloadWorkspace(null);
-      await refreshComments();
-    } catch (e) {
-      if (btn) {
-        btn.disabled = false;
-        setBatchBtnLabel(btn, 'Batch Apply');
-      }
-      showToast('!', e.message || 'Batch failed');
-    }
-  };
-  setTimeout(poll, 400);
 }
 
 async function submitReview(event) {
@@ -354,7 +276,7 @@ export function openCommentComposer(info) {
   if (!meta) return;
   const id = 'prc' + (++seq);
   const box = document.createElement('div');
-  box.className = 'agent-box entering';
+  box.className = 'review-box entering';
   box.dataset.id = id;
   const side = info.side || 'RIGHT';
   const line = side === 'LEFT' ? (info.delL1 || info.l1) : info.l1;
@@ -362,14 +284,14 @@ export function openCommentComposer(info) {
   const ref = info.path + ':' + (line === lineEnd ? line : line + '-' + lineEnd) + (side === 'LEFT' ? ' (base)' : '');
   const modEnter = keyLabel('Mod+Enter');
   box.innerHTML =
-    '<div class="agent-head"><span class="sel-chip">Review Comment</span>' +
-    '<span class="agent-ref" role="button" tabindex="0" title="Jump to this line">' + esc(ref) + '</span>' +
-    '<span class="grow"></span><button class="agent-close" title="Close (Esc)">✕</button></div>' +
-    '<div class="agent-compose">' +
-    '<textarea class="agent-input" rows="3" spellcheck="false" autocomplete="off" placeholder="Leave a comment on this line... (' + esc(modEnter) + ' to add)"></textarea>' +
-    '<div class="agent-err" hidden></div>' +
-    '<div class="agent-foot"><span class="agent-hint">' + esc(modEnter) + ' to add, Esc to cancel</span>' +
-    '<button class="agent-send" title="Add comment (' + esc(modEnter) + ')">Add Comment</button></div></div>';
+    '<div class="review-head"><span class="sel-chip">Review Comment</span>' +
+    '<span class="review-ref" role="button" tabindex="0" title="Jump to this line">' + esc(ref) + '</span>' +
+    '<span class="grow"></span><button class="review-close" title="Close (Esc)">✕</button></div>' +
+    '<div class="review-compose">' +
+    '<textarea class="review-input" rows="3" spellcheck="false" autocomplete="off" placeholder="Leave a comment on this line... (' + esc(modEnter) + ' to add)"></textarea>' +
+    '<div class="review-err" hidden></div>' +
+    '<div class="review-foot"><span class="review-hint">' + esc(modEnter) + ' to add, Esc to cancel</span>' +
+    '<button class="review-send" title="Add comment (' + esc(modEnter) + ')">Add Comment</button></div></div>';
 
   const entry = { box, path: info.path, side, line };
   openBoxes.set(id, entry);
@@ -380,22 +302,22 @@ export function openCommentComposer(info) {
   positionBox(entry);
   const target = findDiffRowEl(info.path, side, line);
   if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); flashDiffRow(target); }
-  const ta = box.querySelector('.agent-input');
+  const ta = box.querySelector('.review-input');
   ta.focus();
 
-  box.querySelector('.agent-ref').addEventListener('click', () => revealComposer(entry));
+  box.querySelector('.review-ref').addEventListener('click', () => revealComposer(entry));
 
   const close = () => {
     openBoxes.delete(id);
     box.remove();
     if (!list().children.length) list().hidden = true;
   };
-  box.querySelector('.agent-close').addEventListener('click', close);
+  box.querySelector('.review-close').addEventListener('click', close);
 
   const send = async () => {
     const body = ta.value.trim();
     if (!body) return;
-    const errEl = box.querySelector('.agent-err');
+    const errEl = box.querySelector('.review-err');
     errEl.hidden = true;
     try {
       const c = await apiPostJson('/api/pr/comments', { path: info.path, line, side, body });
@@ -410,7 +332,7 @@ export function openCommentComposer(info) {
       errEl.textContent = e.message || 'Could not add comment';
     }
   };
-  box.querySelector('.agent-send').addEventListener('click', send);
+  box.querySelector('.review-send').addEventListener('click', send);
   ta.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); }

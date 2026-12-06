@@ -118,7 +118,7 @@ When `meta.Merged` is true:
 ### Unauthenticated Read-Only Mode
 If no token is found:
 - Public repository metadata, worktree creation, and diff calculation proceed normally.
-- Draft comments can be created in memory and batch-applied locally with AI agents.
+- Draft comments can be created in memory; submitting them requires a token.
 - The CLI banner alerts the user:
   ```text
   access: read-only (no github token: set GITHUB_TOKEN or gh auth login to submit reviews)
@@ -140,15 +140,12 @@ func gitMergeBase(root, a, b string) string
 
 ---
 
-## 6. Draft Comments, Submission & Batch Apply
+## 6. Draft Comments & Submission
 
 ### In-Memory Drafts
 - `GET /api/pr/comments`: Returns current drafts.
 - `POST /api/pr/comments`: Appends a line comment (`Path`, `Line`, `Side`, `Body`). Allowed unauthenticated so reviewers can draft feedback locally.
 - `POST /api/pr/comments/delete`: Deletes a draft by ID.
-
-### Batch Apply with Coding Agents (`⚡ Batch Apply`)
-Users can delegate all drafted PR comments directly to an AI coding agent (Claude Code, Gemini CLI, Cursor Agent, Antigravity, etc.). The agent harness receives the comments as targeted editing instructions and modifies the worktree files directly.
 
 ### Formal Review Submission
 - `POST /api/pr/submit`: Requires auth token.
@@ -190,11 +187,11 @@ Unlike a formal review submission, Push is not gated on `p.writeAccess` — that
 
 - **Hover Line Pencil Icon (`web/src/linecomment.js`)**:
   - Displays a subtle `✏` button when hovering over line numbers in source or diff views.
-  - Clicking opens a popover offering **Leave Comment on GitHub** (drafts PR review comment) or **Leave Comment for Inline Edit** (dispatches local AI agent).
+  - Clicking opens a PR review comment composer directly.
 - **PR Header Bar (`web/src/pr.js`)**:
   - Renders PR number, title, author, branch refs, and draft count badge.
   - Toggles `#pr-merged-badge` (purple pill) when `meta.merged` is true.
-  - Houses **⚡ Batch Apply** and **Submit Review** controls.
+  - Houses **Comment**, **Request Changes**, and **Approve** controls.
 - **Child PR Launching**:
   - Command Palette **Git: Open Pull Request…** posts to `/api/pr/launch`.
   - Spawns `px0 -y <url>` in a new detached process on an ephemeral port.

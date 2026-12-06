@@ -7,8 +7,17 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// isolateSettings keeps tests away from the user's preferences.
+func isolateSettings(t *testing.T) string {
+	t.Helper()
+	directory := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", directory)
+	return directory
+}
 
 func TestSettingsDefaults(t *testing.T) {
 	isolateSettings(t)
@@ -34,18 +43,15 @@ func TestSettingsDefaults(t *testing.T) {
 	if m["lsp.enabled"] != true {
 		t.Errorf("expected lsp.enabled true, got %v", m["lsp.enabled"])
 	}
-	if m["agent.timeoutSeconds"] != 120.0 && m["agent.timeoutSeconds"] != 120 {
-		t.Errorf("expected agent.timeoutSeconds 120, got %v", m["agent.timeoutSeconds"])
-	}
 	if m["server.basePath"] != "/" {
 		t.Errorf("expected server.basePath /, got %v", m["server.basePath"])
 	}
 }
 
-func TestSettingsPreserveNonAgentValues(t *testing.T) {
+func TestSettingsPreserveExistingValues(t *testing.T) {
 	cfg := isolateSettings(t)
 
-	// Step 1: Update editor settings
+	// Save editor and custom preferences before changing a separate setting.
 	err := updateSettingsMap(map[string]any{
 		"editor.fontSize":      16.0,
 		"workbench.colorTheme": "gruvbox-dark",
@@ -55,18 +61,11 @@ func TestSettingsPreserveNonAgentValues(t *testing.T) {
 		t.Fatalf("updateSettingsMap failed: %v", err)
 	}
 
-	// Step 2: Agent selects a harness (which calls writeSettings)
-	err = writeSettings(settings{
-		Agent: "claude",
-		Models: map[string]string{
-			"claude": "sonnet",
-		},
-	})
-	if err != nil {
-		t.Fatalf("writeSettings failed: %v", err)
+	if err := updateSettingsMap(map[string]any{"editor.tabSize": 2}); err != nil {
+		t.Fatal(err)
 	}
 
-	// Step 3: Verify editor settings were NOT wiped
+	// Updating another preference preserves existing editor and custom settings
 	m := readMergedSettingsMap()
 	if m["editor.fontSize"] != 16.0 {
 		t.Errorf("editor.fontSize was overwritten: got %v, want 16", m["editor.fontSize"])
@@ -77,11 +76,8 @@ func TestSettingsPreserveNonAgentValues(t *testing.T) {
 	if m["custom.property"] != "hello" {
 		t.Errorf("custom.property was lost: got %v, want hello", m["custom.property"])
 	}
-	if m["agent"] != "claude" || m["agent.harness"] != "claude" {
-		t.Errorf("agent not set properly: %v", m["agent"])
-	}
 
-	// Step 4: Verify file on disk
+	// Verify the values also remain in the settings file on disk.
 	data, err := os.ReadFile(filepath.Join(cfg, "px0", "settings.json"))
 	if err != nil {
 		t.Fatalf("failed to read settings file: %v", err)
@@ -98,7 +94,10 @@ func TestSettingsPreserveNonAgentValues(t *testing.T) {
 func TestSettingsAPIEndpoints(t *testing.T) {
 	isolateSettings(t)
 	root := t.TempDir()
-	srv := agentServer(t, root, "echo")
+	index := NewIndex(root)
+	index.Build()
+	srv := NewServer(index, nil)
+	t.Cleanup(func() { srv.gitWatcher.Stop() })
 
 	// 1. GET /api/settings
 	req := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
@@ -117,7 +116,7 @@ func TestSettingsAPIEndpoints(t *testing.T) {
 
 	// 2. POST /api/settings with key/value updates
 	payload := map[string]any{
-		"editor.tabSize":       2,
+		"editor.tabSize":              2,
 		"diffEditor.renderSideBySide": false,
 	}
 	b, _ := json.Marshal(payload)
@@ -205,3 +204,84 @@ func TestSettingsBasePath(t *testing.T) {
 	}
 }
 
+// Preferences from an older installation must not expose removed controls or
+// survive the next save; unrelated custom preferences must remain intact.
+func TestSettingsDiscardRetiredIntegrations(t *testing.T) {
+	isolateSettings(t)
+	legacy := `{"agent":"claude","models":{"claude":"sonnet"},"agent.harness":"claude","agent.timeoutSeconds":120,"git.commitMessageInstruction":"Write a message","editor.fontSize":16,"custom.property":"keep"}`
+	if err := os.MkdirAll(filepath.Dir(settingsPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settingsPath(), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	assertRetiredSettingsAbsent := func(t *testing.T) {
+		t.Helper()
+		for key := range readMergedSettingsMap() {
+			if key == "agent" || key == "models" || strings.HasPrefix(key, "agent.") || key == "git.commitMessageInstruction" {
+				t.Errorf("removed preference still exposed: %s", key)
+			}
+		}
+		if strings.Contains(readRawSettingsJSON(), "agent") || strings.Contains(readRawSettingsJSON(), "commitMessageInstruction") {
+			t.Error("raw settings still expose removed preferences")
+		}
+		if readMergedSettingsMap()["custom.property"] != "keep" {
+			t.Error("unrelated preference was lost")
+		}
+	}
+	assertRetiredSettingsAbsent(t)
+	for name, save := range map[string]func() error{
+		"merge": func() error { return updateSettingsMap(map[string]any{"editor.tabSize": 2, "agent.harness": "codex"}) },
+		"raw":   func() error { return saveRawSettingsJSON([]byte(legacy)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := save(); err != nil {
+				t.Fatal(err)
+			}
+			assertRetiredSettingsAbsent(t)
+			data, err := os.ReadFile(settingsPath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), "agent") || strings.Contains(string(data), "commitMessageInstruction") {
+				t.Error("save retained removed preferences on disk")
+			}
+		})
+	}
+}
+
+// Removed endpoints must be unreachable, including when px0 is served under
+// a reverse-proxy prefix. Remaining metadata must describe only live features.
+func TestRemovedIntegrationEndpoints(t *testing.T) {
+	isolateSettings(t)
+	index := NewIndex(t.TempDir())
+	index.Build()
+	server := NewServer(index, nil)
+	t.Cleanup(func() { server.gitWatcher.Stop() })
+	for _, basePath := range []string{"/", "/review/"} {
+		server.SetBasePath(basePath)
+		for _, endpoint := range []string{"agent/harnesses", "agent/select", "agent/edit", "agent/batch", "agent/job", "agent/cancel", "git/commit-message"} {
+			for _, method := range []string{http.MethodGet, http.MethodPost} {
+				response := httptest.NewRecorder()
+				server.ServeHTTP(response, httptest.NewRequest(method, basePath+"api/"+endpoint, nil))
+				if response.Code != http.StatusNotFound {
+					t.Errorf("%s %s: got %d, want 404", method, basePath+endpoint, response.Code)
+				}
+			}
+		}
+		response := httptest.NewRecorder()
+		server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, basePath+"api/meta", nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("metadata: got %d", response.Code)
+		}
+		var metadata map[string]any
+		if err := json.Unmarshal(response.Body.Bytes(), &metadata); err != nil {
+			t.Fatal(err)
+		}
+		for key := range metadata {
+			if strings.HasPrefix(key, "agent") {
+				t.Errorf("metadata still exposes removed feature: %s", key)
+			}
+		}
+	}
+}

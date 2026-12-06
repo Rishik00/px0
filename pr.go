@@ -19,13 +19,13 @@ import (
 // pr.go handles git forge pull/merge request reviews: checking out a PR's
 // source tree into a throwaway git worktree, diffing it against the merge-base
 // with its target branch instead of HEAD, and letting the reviewer leave draft
-// comments and submit reviews or batch apply them with AI agents.
+// comments and submit reviews.
 //
 // Nothing persists past the process. The worktree lives in a system temp dir
 // and is removed in prSession.Close.
 
 // prSession is one checked-out PR review. Draft comments live only in
-// memory (mu-guarded), same lifetime as an agentJob -- never written to
+// memory (mu-guarded) -- never written to
 // disk, never surviving a restart.
 type prSession struct {
 	mu sync.Mutex

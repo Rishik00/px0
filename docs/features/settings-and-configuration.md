@@ -1,6 +1,6 @@
 # Settings & Configuration System
 
-px0 includes a built-in visual Settings manager modeled after VS Code. Accessible via `Cmd/Ctrl+,` or the gear icon in the status bar, it enables complete customization of editor ergonomics, typography, themes, diff views, and coding agents with live real-time synchronization.
+px0 includes a built-in visual Settings manager modeled after VS Code. Accessible via `Cmd/Ctrl+,` or the gear icon in the status bar, it enables complete customization of editor ergonomics, typography, themes, and diff views with live real-time synchronization.
 
 ---
 
@@ -43,7 +43,6 @@ px0 stores all configuration in a single per-user global file (`~/.px0/settings.
 | `diffEditor.renderSideBySide` | Diff Editor | `true` | `true`, `false` | Split vs. unified diff view default |
 | `diffEditor.ignoreTrimWhitespace` | Diff Editor | `true` | `true`, `false` | Ignore whitespace differences in diffs |
 | `git.gutterIndicators` | Git | `true` | `true`, `false` | Visual change markers in gutter |
-| `git.commitMessageInstruction` | Git & Diff | `""` | any string (multi-line textarea) | Extra instructions given to the coding harness when the git panel's **Commit with AI** writes a commit message |
 | `explorer.compactFolders` | Explorer | `true` | `true`, `false` | Compact single-child directory chains |
 | `explorer.autoReveal` | Explorer | `true` | `true`, `false` | Auto-scroll to active file in tree |
 | `files.exclude` | Files | Default globs | Array of glob patterns | Exclude patterns from trees and searches |
@@ -51,8 +50,6 @@ px0 stores all configuration in a single per-user global file (`~/.px0/settings.
 | `search.maxResults` | Search | `1000` | `50` – `10,000` | Maximum search results returned |
 | `lsp.enabled` | LSP | `true` | `true`, `false` | Master toggle for Language Servers |
 | `lsp.hover.enabled` | LSP | `true` | `true`, `false` | Hover documentation cards |
-| `agent.harness` | Coding Agent | `""` | `claude`, `gemini`, `agy`, etc. | Preferred CLI coding harness |
-| `agent.timeoutSeconds` | Coding Agent | `120` | `10` – `600` (seconds) | Max runtime for agent edits |
 | `github.token` | GitHub | `""` | any string | Personal access token for `px0 pr` review; takes precedence over `GITHUB_TOKEN` and `gh auth token`. Masked in the Settings UI. |
 | `server.basePath` | Server | `"/"` | any path prefix (e.g. `"/rev-123/"`) | Base URL path prefix to serve endpoints and assets from. Overridden by the `-base-path` CLI flag. |
 
@@ -78,9 +75,7 @@ For automated machine setup, dotfile repositories, or scripting, you can directl
   "editor.fontFamily": "\"JetBrains Mono\", monospace",
   "editor.lineHeight": 22,
   "workbench.colorTheme": "tokyo-night",
-  "diffEditor.renderSideBySide": true,
-  "agent.harness": "claude",
-  "agent.timeoutSeconds": 180
+  "diffEditor.renderSideBySide": true
 }
 ```
 

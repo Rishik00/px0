@@ -60,9 +60,8 @@ func cleanBasePath(p string) string {
 type Server struct {
 	ix         *Index
 	lsp        *lspManager
-	agent      *agentManager // nil unless main wires editing for this session
-	pr         *prSession    // nil unless main launched this process as `px0 pr ...`
-	diffBase   string        // ref /api/diff and /api/gutter diff against; "HEAD" unless in PR mode
+	pr         *prSession // nil unless main launched this process as `px0 pr ...`
+	diffBase   string     // ref /api/diff and /api/gutter diff against; "HEAD" unless in PR mode
 	gitWatcher *GitWatcher
 	mux        *http.ServeMux
 	basePath   string
@@ -133,7 +132,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/git/stage"), s.handleGitStage)
 	s.mux.HandleFunc(s.routePath("/api/git/unstage"), s.handleGitUnstage)
 	s.mux.HandleFunc(s.routePath("/api/git/commit"), s.handleGitCommit)
-	s.mux.HandleFunc(s.routePath("/api/git/commit-message"), s.handleGitCommitMessage)
 	s.mux.HandleFunc(s.routePath("/api/git/push"), s.handleGitPush)
 	s.mux.HandleFunc(s.routePath("/api/git/pull"), s.handleGitPull)
 	s.mux.HandleFunc(s.routePath("/api/git/log"), s.handleGitLog)
@@ -150,12 +148,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc(s.routePath("/api/lsp/setup"), s.handleLSPSetup)
 	s.mux.HandleFunc(s.routePath("/api/lsp/install"), s.handleLSPInstall)
 	s.mux.HandleFunc(s.routePath("/api/lsp/start"), s.handleLSPStart)
-	s.mux.HandleFunc(s.routePath("/api/agent/harnesses"), s.handleAgentHarnesses)
-	s.mux.HandleFunc(s.routePath("/api/agent/select"), s.handleAgentSelect)
-	s.mux.HandleFunc(s.routePath("/api/agent/edit"), s.handleAgentEdit)
-	s.mux.HandleFunc(s.routePath("/api/agent/batch"), s.handleAgentBatchEdit)
-	s.mux.HandleFunc(s.routePath("/api/agent/job"), s.handleAgentJob)
-	s.mux.HandleFunc(s.routePath("/api/agent/cancel"), s.handleAgentCancel)
 	s.mux.HandleFunc(s.routePath("/api/settings"), s.handleSettings)
 	s.mux.HandleFunc(s.routePath("/api/pr/meta"), s.handlePRMeta)
 	s.mux.HandleFunc(s.routePath("/api/pr/comments"), s.handlePRComments)
@@ -369,20 +361,6 @@ func fail(w http.ResponseWriter, code int, msg string) {
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
-// SetAgent makes editing through a coding harness available. Unavailable
-// unless main wires it; available still means nothing runs until a harness is
-// picked, in the UI or with -agent.
-func (s *Server) SetAgent(a *agentManager) {
-	s.agent = a
-	if a != nil {
-		a.onEdit = func() {
-			if s.gitWatcher != nil {
-				s.gitWatcher.Trigger()
-			}
-		}
-	}
-}
-
 // SetPR marks this process as a PR review session: diffs are computed
 // against the PR's merge-base instead of HEAD, and the /api/pr/* endpoints
 // become live. Unset (nil) for a normal workspace.
@@ -397,14 +375,6 @@ func (s *Server) SetPR(p *prSession) {
 			s.gitWatcher.Trigger()
 		}
 	}
-}
-
-// agentHarnesses is the picker's list, empty when editing is unavailable.
-func (s *Server) agentHarnesses() []agentHarness {
-	if s.agent == nil {
-		return []agentHarness{}
-	}
-	return s.agent.Detect()
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -474,10 +444,6 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"metrics":     getProcessMetrics(s.lsp),
 		"version":     version,
 		"basePath":    s.BasePath(),
-		"agent":       s.agent.Name(),
-		"agentModel":  s.agent.Model(),
-		"agentPinned": s.agent.Pinned(),
-		"agents":      []agentHarness{},
 	}
 	if s.pr != nil {
 		p := s.pr
@@ -1052,48 +1018,6 @@ func (s *Server) handleGitCommit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// handleGitCommitMessage dispatches the selected coding harness to write a
-// commit message for the currently staged diff, honoring the
-// git.commitMessageInstruction setting. Returns an agent job the frontend
-// polls via the existing /api/agent/job, the same as an inline edit.
-func (s *Server) handleGitCommitMessage(w http.ResponseWriter, r *http.Request) {
-	if !localPost(w, r) {
-		return
-	}
-	if !s.agentOrFail(w) {
-		return
-	}
-	diff := gitStagedDiff(s.ix.Root())
-	if strings.TrimSpace(diff) == "" {
-		// Auto-stage all uncommitted changes if nothing is staged
-		if gitHasUncommittedChanges(s.ix.Root()) {
-			_ = gitStage(s.ix.Root(), ".")
-			diff = gitStagedDiff(s.ix.Root())
-			if s.gitWatcher != nil {
-				s.gitWatcher.Trigger()
-			}
-		}
-	}
-	if strings.TrimSpace(diff) == "" {
-		fail(w, http.StatusBadRequest, "nothing staged to generate a message for")
-		return
-	}
-	instruction := ""
-	if cfg := readSettings(); cfg.GitCommitMessageInstruction != nil {
-		instruction = strings.TrimSpace(*cfg.GitCommitMessageInstruction)
-	}
-	job, err := s.agent.StartPrompt("commit message", commitMessagePrompt(diff, instruction))
-	if err != nil {
-		code := http.StatusBadGateway
-		if errors.Is(err, errAgentNone) {
-			code = http.StatusBadRequest
-		}
-		fail(w, code, err.Error())
-		return
-	}
-	writeJSON(w, job)
-}
-
 // handleGitPush pushes the current branch to its remote -- or, in a PR
 // review session, pushes the worktree's HEAD to the PR's actual head branch
 // (possibly a fork), which may itself be a fresh branch with no upstream.
@@ -1392,13 +1316,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			if err := updateSettingsMap(payload); err != nil {
 				fail(w, 500, err.Error())
 				return
-			}
-		}
-
-		if s.agent != nil {
-			currentSettings := readSettings()
-			if currentSettings.Agent != "" && currentSettings.Agent != s.agent.Name() {
-				_ = s.agent.Select(currentSettings.Agent, s.agent.Model())
 			}
 		}
 

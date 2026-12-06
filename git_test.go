@@ -621,7 +621,7 @@ func TestGitStatusAgainstAndPRDiff(t *testing.T) {
 		t.Errorf("unexpected diff against baseSHA:\n%s", diffBody)
 	}
 
-	// Now simulate an external terminal agent modifying foo.go
+	// Now simulate an external terminal modifying foo.go
 	write("foo.go", "package main\n\nfunc Foo() int { return 99 }\n")
 
 	// ix.UpdateGitStatus() must catch the modification
@@ -905,4 +905,3 @@ func TestGitAheadBehind(t *testing.T) {
 		t.Fatalf("expected ahead=0 behind=0 after push, got ahead=%d behind=%d", ahead, behind)
 	}
 }
-

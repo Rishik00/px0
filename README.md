@@ -6,9 +6,9 @@
 
 ---
 
-px0 is the IDE for humans and AI, optimized for quick, fast code reviews. It turns your browser into a zero-latency console with native Git and GitHub integrations, instant search across massive codebases, and seamless handoff to local AI coding harnesses.
+px0 is a lightweight browser-based code viewer for navigating repositories and reviewing pull requests. It includes fast search, syntax highlighting, code intelligence, Git diffs, and GitHub review comments in a single Go binary.
 
-As AI agents author more code directly from the terminal, engineering productivity is no longer constrained by how fast you type—it is constrained by how fast you can review, navigate, and verify changes. px0 replaces heavy, multi-gigabyte editing suites with an instant, distraction-free environment built specifically for this review loop.
+The code area is currently read-only. Make file edits in your preferred editor, then refresh the workspace in px0 to inspect them. You can stage files, write commit messages, commit, push, and pull from the browser.
 
 - < 1 ms cold start
 - ~20 MB resident RAM (vs. VS Code's ~1,440 MB)
@@ -20,7 +20,6 @@ See full performance benchmarks and comparisons at [px0.ai/#bench](https://px0.a
 ## Features
 
 - GitHub PR reviews & Git panel: Review pull requests directly (`px0 <pr-url>`), inspect scoped merge-base diffs, draft inline review comments, and stage, commit, or push from the browser.
-- AI coding harness integration: Dispatch edits directly to Claude Code, Gemini CLI, Cursor Agent, Antigravity, OpenCode, Codex, Aider, or Goose with live reloading.
 - Fast navigation: Fuzzy file search, symbol outline, and workspace regex search in milliseconds.
 - Remote-first: Run on any remote server, VM, or container and browse locally without SSH key setups or remote daemons.
 - Virtual rendering: Opens 400,000-line files smoothly by mounting only visible rows; frees memory back to the OS after 15 seconds of inactivity.
@@ -34,7 +33,7 @@ Quick install (macOS, Linux, BSD):
 curl -fsSL https://px0.ai/install.sh | sh
 ```
 
-Build from source (requires Go 1.24+ and Node.js or Bun):
+Build from source (requires Go 1.25+ and Node.js or Bun):
 
 ```bash
 git clone https://github.com/px0-ai/px0.git
@@ -70,6 +69,15 @@ px0 -base-path /rev-123/ -host 0.0.0.0 -port 7777 ~/workspace
 ```
 
 ## Development
+
+On Windows, bundle the frontend and build with:
+
+```powershell
+node ./scripts/build-web.js
+go test ./...
+go build -o px0.exe .
+.\px0.exe .
+```
 
 ```bash
 git clone https://github.com/px0-ai/px0.git
@@ -108,14 +116,6 @@ make build
 - [Blog](https://px0.ai/blog)
 - [Changelog](https://px0.ai/changelog)
 - [Partners](https://px0.ai/design-partners)
-
-## Design Partners
-
-When AI coding agents generate large diffs across repositories daily, code authoring is no longer the bottleneck—verification and review is.
-
-We are looking for engineering teams (10+ engineers or teams running active agent workflows) as design partners. Partners receive direct Slack Connect access to the core team, rapid turnaround on custom harness integrations, and direct input on the roadmap.
-
-Learn more on the [Design Partners page](https://px0.ai/design-partners).
 
 ## License
 
